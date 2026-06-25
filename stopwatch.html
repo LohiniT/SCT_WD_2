@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Stopwatch</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --pink:       #FF2D78;
+  --pink-light: #FF6FA8;
+  --pink-pale:  #FFE4EE;
+  --pink-glow:  rgba(255, 45, 120, 0.18);
+  --white:      #FFFFFF;
+  --off-white:  #FDF6F9;
+  --grey-soft:  #F2EBF0;
+  --grey-mid:   #C8B8C4;
+  --grey-text:  #9B8A95;
+  --dark:       #1A0A12;
+  --fast-green: #00C96B;
+  --slow-amber: #FF9500;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+}
+
+html, body {
+  height: 100%;
+}
+
+body {
+  font-family: 'Inter', sans-serif;
+  background: linear-gradient(135deg, #D4E7F7 0%, #E8D5F2 20%, #F5D9E8 35%, #F7D8D8 50%, #F5E4D0 70%, #EFE8D8 85%, #E8D5F2 100%);
+  background-attachment: fixed;
+  color: var(--dark);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  margin: 0;
+  padding: 0;
+}
+
+/* ── TOP LABEL ── */
+.app-label {
+  width: 100%;
+  max-width: 100%;
+  padding: 24px 28px;
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  position: sticky;
+  top: 0;
+  background: rgba(253, 246, 249, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  z-index: 50;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.3);
+  transition: all 0.3s ease;
+  will-change: background;
+}
+
+.app-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--grey-text);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.live-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--grey-mid);
+  transition: background 0.3s;
+  margin-left: auto;
+}
+.live-dot.on { background: var(--pink); animation: pulse 1.3s ease-in-out infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.25} }
+
+/* ── PAGE LAYOUT ── */
+.page {
+  flex: 1;
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 28px 48px;
+  gap: 0;
+}
+
+/* ── MAIN CONTENT CONTAINER ── */
+.main-content {
+  width: 100%;
+  display: flex;
+  flex-direction: row;
+  gap: 0;
+  min-height: 100vh;
+  transition: all 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  will-change: transform;
+}
+
+.timer-section {
+  flex: 0 0 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 28px 48px;
+  min-height: 100vh;
+  transition: all 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  will-change: flex-basis, padding;
+}
+
+.timer-section.with-laps {
+  flex: 0 0 50%;
+  justify-content: flex-start;
+  padding-top: 60px;
+  min-height: auto;
+}
+
+.laps-sidebar {
+  flex: 0 0 50%;
+  background: rgba(255, 255, 255, 0.4);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-left: 1px solid rgba(255, 255, 255, 0.5);
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 32px 24px;
+  opacity: 0;
+  transform: translateX(20px);
+  transition: opacity 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94) 0.1s, transform 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94) 0.1s;
+  pointer-events: none;
+  will-change: transform, opacity;
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 45, 120, 0.3) transparent;
+}
+
+.laps-sidebar::-webkit-scrollbar {
+  width: 6px;
+}
+
+.laps-sidebar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.laps-sidebar::-webkit-scrollbar-thumb {
+  background: rgba(255, 45, 120, 0.3);
+  border-radius: 3px;
+  transition: background 0.2s;
+}
+
+.laps-sidebar::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 45, 120, 0.5);
+}
+
+.laps-sidebar.visible {
+  opacity: 1;
+  transform: translateX(0);
+  pointer-events: auto;
+}
+
+/* ── TIMER BLOCK ── */
+.timer-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 56px;
+}
+
+/* Decorative soft circle behind digits */
+.timer-glow {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.timer-glow::before {
+  content: '';
+  position: absolute;
+  width: 360px; height: 360px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--pink-pale) 0%, transparent 70%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.timer-digits {
+  position: relative;
+  z-index: 1;
+  font-size: 140px;
+  font-weight: 200;
+  color: var(--dark);
+  letter-spacing: -6px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+.timer-ms {
+  position: relative;
+  z-index: 1;
+  font-size: 48px;
+  font-weight: 300;
+  color: var(--pink);
+  letter-spacing: 1px;
+  margin-top: 4px;
+}
+
+.timer-status {
+  position: relative;
+  z-index: 1;
+  margin-top: 18px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--grey-text);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  height: 16px;
+  transition: color 0.25s;
+}
+.timer-status.running { color: var(--pink); }
+.timer-status.paused  { color: var(--grey-mid); }
+
+/* ── BUTTONS ── */
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+}
+
+/* iOS-style circle buttons */
+.btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), 
+              opacity 0.2s ease,
+              box-shadow 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
+  will-change: transform;
+  transform: translateZ(0);
+  -webkit-transform: translate3d(0, 0, 0);
+}
+.btn:active { transform: scale(0.88); }
+.btn:disabled { opacity: 0.28; cursor: not-allowed; }
+.btn:disabled:active { transform: none; }
+
+/* Small side buttons */
+.btn-sm {
+  width: 72px; height: 72px;
+  background: var(--grey-soft);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1),
+              box-shadow 0.2s ease,
+              opacity 0.2s ease;
+}
+.btn-sm:hover:not(:disabled) { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08); }
+.btn-sm svg { color: var(--dark); }
+.btn-sm-lbl {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--grey-text);
+  letter-spacing: 0.04em;
+}
+
+/* Large centre button */
+.btn-lg {
+  width: 88px; height: 88px;
+  background: var(--pink);
+  box-shadow: 0 8px 28px var(--pink-glow);
+  transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1),
+              background 0.2s ease,
+              box-shadow 0.2s ease;
+}
+.btn-lg:hover:not(:disabled) { 
+  background: var(--pink-light); 
+  box-shadow: 0 12px 36px var(--pink-glow);
+}
+.btn-lg svg { color: #fff; }
+.btn-lg-lbl {
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255,255,255,0.85);
+  letter-spacing: 0.04em;
+}
+
+/* Paused state for centre button */
+.btn-lg.paused { 
+  background: var(--dark); 
+  box-shadow: 0 8px 28px rgba(26,10,18,0.2);
+}
+.btn-lg.paused:hover:not(:disabled) { 
+  background: #2e1422;
+  box-shadow: 0 12px 36px rgba(26,10,18,0.25);
+}
+
+/* ── DIVIDER ── */
+.divider {
+  width: 100%;
+  height: 1px;
+  background: var(--grey-soft);
+  margin: 32px 0 20px;
+}
+
+/* ── LAP LIST ── */
+.laps-section {
+  width: 100%;
+  max-width: none;
+  padding: 0;
+}
+
+.laps-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  position: sticky;
+  top: 0;
+  background: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(6px);
+  padding: 12px 0;
+}
+.laps-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--grey-text);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+.laps-count { font-size: 11px; color: var(--grey-mid); }
+
+/* Stats row */
+.stats-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.stat-card {
+  background: rgba(255, 255, 255, 0.6);
+  border-radius: 14px;
+  padding: 14px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: all 0.2s ease;
+  will-change: transform;
+}
+.stat-card:hover {
+  background: rgba(255, 255, 255, 0.8);
+  border-color: rgba(255, 255, 255, 0.6);
+  transform: translateY(-2px);
+}
+.stat-lbl { font-size: 10px; font-weight: 500; color: var(--grey-text); text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 4px; }
+.stat-val { font-size: 14px; font-weight: 500; color: var(--grey-mid); font-variant-numeric: tabular-nums; }
+.stat-val.v-fast { color: var(--fast-green); }
+.stat-val.v-slow { color: var(--slow-amber); }
+
+/* Lap rows */
+.lap-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+
+.lap-row {
+  display: grid;
+  grid-template-columns: 56px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 16px;
+  padding: 14px 16px;
+  animation: slideIn 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  transition: all 0.2s ease;
+  will-change: transform, opacity;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+@keyframes slideIn { 
+  from { 
+    opacity: 0; 
+    transform: translateY(-8px);
+  } 
+  to { 
+    opacity: 1; 
+    transform: translateY(0);
+  } 
+}
+
+.lap-row:hover { 
+  border-color: rgba(255, 45, 120, 0.3);
+  background: rgba(255, 255, 255, 0.8);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+.lap-row.fastest { 
+  background: rgba(0, 201, 107, 0.08);
+  border-color: rgba(0,201,107,0.3);
+}
+.lap-row.slowest { 
+  background: rgba(255, 149, 0, 0.08);
+  border-color: rgba(255,149,0,0.3);
+}
+
+.lap-num { font-size: 12px; font-weight: 500; color: var(--grey-mid); }
+.lap-split { font-size: 16px; font-weight: 400; color: var(--dark); font-variant-numeric: tabular-nums; }
+.lap-row.fastest .lap-split { color: var(--fast-green); }
+.lap-row.slowest .lap-split { color: var(--slow-amber); }
+
+.lap-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.lap-total { font-size: 11px; color: var(--grey-mid); font-variant-numeric: tabular-nums; }
+.lap-badge {
+  font-size: 9px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  padding: 2px 8px; border-radius: 20px;
+}
+.badge-fast { background: rgba(0,201,107,0.12); color: var(--fast-green); }
+.badge-slow { background: rgba(255,149,0,0.12); color: var(--slow-amber); }
+
+.empty-msg {
+  text-align: center;
+  padding: 12px 0 0;
+  font-size: 13px;
+  color: var(--grey-mid);
+  line-height: 1.8;
+}
+.empty-msg strong { color: var(--pink); font-weight: 500; }
+
+/* ── SPARKLINE ── */
+.spark-wrap {
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 16px;
+  padding: 16px 18px 14px;
+  margin-bottom: 16px;
+  display: none;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: all 0.3s ease;
+  animation: slideIn 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+.spark-lbl { font-size: 10px; font-weight: 500; color: var(--grey-text); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 10px; }
+.spark-bars { display: flex; align-items: flex-end; gap: 3px; height: 40px; }
+.spark-col  { flex:1; height:100%; display:flex; align-items:flex-end; }
+.spark-bar  { 
+  width:100%; 
+  border-radius:3px 3px 0 0; 
+  min-height:3px; 
+  background: var(--pink-pale); 
+  transition: height 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  will-change: height;
+}
+.spark-bar.sf { background: var(--fast-green); }
+.spark-bar.ss { background: var(--slow-amber); }
+
+@media (max-width: 1024px) {
+  .main-content {
+    flex-direction: column;
+  }
+  
+  .timer-section {
+    flex: 0 0 auto;
+    min-height: auto;
+    padding: 48px 28px 40px;
+    justify-content: center;
+  }
+  
+  .timer-section.with-laps {
+    flex: 0 0 auto;
+    padding: 48px 28px 40px;
+  }
+  
+  .laps-sidebar {
+    flex: 0 0 auto;
+    border-left: none;
+    border-top: 1px solid rgba(255, 255, 255, 0.3);
+    max-height: 100%;
+    padding: 28px 24px;
+    overflow-y: auto;
+    transform: none;
+    opacity: 1;
+    pointer-events: auto;
+  }
+  
+  .laps-sidebar.visible {
+    transform: none;
+    opacity: 1;
+  }
+  
+  .stats-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .timer-digits { font-size: 120px; letter-spacing: -5px; }
+  .timer-ms { font-size: 42px; }
+  .timer-glow::before { width: 320px; height: 320px; }
+}
+
+@media (max-width: 480px) {
+  .timer-digits { font-size: 100px; letter-spacing: -4px; }
+  .timer-ms { font-size: 36px; }
+  .timer-glow::before { width: 280px; height: 280px; }
+  .btn-lg { width: 76px; height: 76px; }
+  .btn-sm { width: 64px; height: 64px; }
+  
+  .timer-section {
+    padding: 32px 20px 36px;
+  }
+  
+  .laps-sidebar {
+    padding: 24px 18px;
+  }
+  
+  .app-label {
+    padding: 20px 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  
+  html {
+    scroll-behavior: auto;
+  }
+}
+</style>
+</head>
+<body>
+
+<div class="app-label">
+  <span class="app-title">Stopwatch</span>
+  <div class="live-dot" id="live-dot"></div>
+</div>
+
+<!-- centred timer -->
+<div class="main-content">
+  <div class="timer-section" id="timer-section">
+    <div class="timer-block">
+      <div class="timer-glow">
+        <div class="timer-digits" id="td" aria-live="off">00:00</div>
+        <div class="timer-ms" id="tms">.00</div>
+        <div class="timer-status" id="tstatus">Ready</div>
+      </div>
+    </div>
+
+    <!-- buttons below timer -->
+    <div class="controls">
+
+      <!-- Lap / Reset (left) -->
+      <button class="btn btn-sm" id="btn-lr" onclick="lrAction()" disabled aria-label="Lap">
+        <svg id="lr-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/>
+          <line x1="4" x2="4" y1="22" y2="15"/>
+        </svg>
+        <span class="btn-sm-lbl" id="lr-lbl">Lap</span>
+      </button>
+
+      <!-- Start / Pause (centre) -->
+      <button class="btn btn-lg" id="btn-main" onclick="toggleWatch()" aria-label="Start">
+        <svg id="main-icon" width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+          <polygon points="6,3 20,12 6,21"/>
+        </svg>
+        <span class="btn-lg-lbl" id="main-lbl">Start</span>
+      </button>
+
+      <!-- Reset (right) -->
+      <button class="btn btn-sm" id="btn-reset" onclick="resetWatch()" disabled aria-label="Reset">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+          <path d="M3 3v5h5"/>
+        </svg>
+        <span class="btn-sm-lbl">Reset</span>
+      </button>
+
+    </div>
+  </div>
+
+  <!-- lap section sidebar -->
+  <div class="laps-sidebar" id="laps-sidebar">
+    <div class="laps-section" id="laps-section">
+      <div class="stats-row">
+        <div class="stat-card">
+          <div class="stat-lbl">Laps</div>
+          <div class="stat-val" id="sn-laps">—</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-lbl">Fastest</div>
+          <div class="stat-val v-fast" id="sn-fast">—</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-lbl">Slowest</div>
+          <div class="stat-val v-slow" id="sn-slow">—</div>
+        </div>
+      </div>
+
+      <div class="spark-wrap" id="spark-wrap">
+        <div class="spark-lbl">Split comparison</div>
+        <div class="spark-bars" id="spark-bars"></div>
+      </div>
+
+      <div class="laps-header">
+        <span class="laps-title">Laps</span>
+        <span class="laps-count" id="laps-cnt"></span>
+      </div>
+      <ul class="lap-list" id="lap-list" aria-live="polite"></ul>
+    </div>
+  </div>
+</div>
+
+<div id="empty-placeholder" style="display: flex; align-items: center; justify-content: center; padding: 40px 28px;">
+  <div class="empty-msg">
+    Tap <strong>Start</strong> then <strong>Lap</strong> to record splits
+  </div>
+</div>
+
+<script>
+let running=false, startTime=0, elapsed=0, rafId=null, laps=[], lapBase=0;
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,'0');
+const fmt=ms=>{const s=Math.floor(ms/1000);return pad(Math.floor(s/60))+':'+pad(s%60)};
+const fms=ms=>'.'+pad(Math.floor((ms%1000)/10));
+const full=ms=>fmt(ms)+fms(ms);
+
+function tick(){
+  elapsed=Date.now()-startTime;
+  $('td').textContent=fmt(elapsed);
+  $('tms').textContent=fms(elapsed);
+  rafId=requestAnimationFrame(tick);
+}
+
+function setUI(state){
+  const mi=$('main-icon'), ml=$('main-lbl'), bm=$('btn-main');
+  const st=$('tstatus'), ld=$('live-dot');
+  const blr=$('btn-lr'), brs=$('btn-reset');
+
+  if(state==='running'){
+    bm.className='btn btn-lg paused';
+    mi.innerHTML='<rect x="5" y="3" width="5" height="18" rx="1"/><rect x="14" y="3" width="5" height="18" rx="1"/>';
+    ml.textContent='Pause';
+    bm.setAttribute('aria-label','Pause');
+    blr.disabled=false; brs.disabled=true;
+    blr.className='btn btn-sm'; $('lr-lbl').textContent='Lap';
+    st.textContent='Running'; st.className='timer-status running';
+    ld.className='live-dot on';
+  } else if(state==='paused'){
+    bm.className='btn btn-lg';
+    mi.innerHTML='<polygon points="6,3 20,12 6,21"/>';
+    ml.textContent='Resume';
+    bm.setAttribute('aria-label','Resume');
+    blr.disabled=true; brs.disabled=false;
+    blr.className='btn btn-sm';
+    st.textContent='Paused'; st.className='timer-status paused';
+    ld.className='live-dot';
+  } else {
+    bm.className='btn btn-lg';
+    mi.innerHTML='<polygon points="6,3 20,12 6,21"/>';
+    ml.textContent='Start';
+    bm.setAttribute('aria-label','Start');
+    blr.disabled=true; brs.disabled=true;
+    blr.className='btn btn-sm';
+    st.textContent='Ready'; st.className='timer-status';
+    ld.className='live-dot';
+  }
+}
+
+function toggleWatch(){
+  if(!running){
+    startTime=Date.now()-elapsed; running=true;
+    rafId=requestAnimationFrame(tick); setUI('running');
+  } else {
+    cancelAnimationFrame(rafId); running=false; setUI('paused');
+  }
+}
+
+function lrAction(){ if(running) recordLap(); }
+
+function resetWatch(){
+  if(running){ cancelAnimationFrame(rafId); running=false; }
+  elapsed=0; lapBase=0; laps=[];
+  $('td').textContent='00:00'; $('tms').textContent='.00';
+  setUI('ready'); 
+  const sidebar=$('laps-sidebar'), timerSection=$('timer-section');
+  sidebar.classList.remove('visible');
+  timerSection.classList.remove('with-laps');
+  setTimeout(() => { renderAll(); }, 400);
+}
+
+function recordLap(){
+  const split=elapsed-lapBase;
+  laps.push({num:laps.length+1, total:elapsed, split});
+  lapBase=elapsed;
+  renderAll();
+}
+
+function renderAll(){ renderStats(); renderSpark(); renderLaps(); }
+
+function renderStats(){
+  if(!laps.length){ $('sn-laps').textContent='—'; $('sn-fast').textContent='—'; $('sn-slow').textContent='—'; return; }
+  const sp=laps.map(l=>l.split);
+  $('sn-laps').textContent=laps.length;
+  $('sn-fast').textContent=full(Math.min(...sp));
+  $('sn-slow').textContent=full(Math.max(...sp));
+}
+
+function renderSpark(){
+  const w=$('spark-wrap');
+  if(laps.length<2){ w.style.display='none'; return; }
+  w.style.display='block';
+  const sp=laps.map(l=>l.split), mx=Math.max(...sp), mn=Math.min(...sp);
+  const bars=$('spark-bars'); bars.innerHTML='';
+  laps.forEach(lap=>{
+    const pct=mx>0?(lap.split/mx*100):50;
+    const col=document.createElement('div'); col.className='spark-col';
+    col.title='Lap '+lap.num+': '+full(lap.split);
+    const b=document.createElement('div');
+    b.className='spark-bar'+(lap.split===mn?' sf':lap.split===mx?' ss':'');
+    b.style.height=Math.max(pct,5)+'%';
+    col.appendChild(b); bars.appendChild(col);
+  });
+}
+
+function renderLaps(){
+  const sidebar=$('laps-sidebar'), emp=$('empty-placeholder');
+  const timerSection=$('timer-section');
+  
+  if(!laps.length){ 
+    sidebar.classList.remove('visible');
+    timerSection.classList.remove('with-laps');
+    setTimeout(() => { 
+      if(!laps.length) emp.style.display='flex'; 
+    }, 400);
+    return; 
+  }
+  
+  emp.style.display='none';
+  // Use requestAnimationFrame for smooth layout transitions
+  requestAnimationFrame(() => {
+    timerSection.classList.add('with-laps');
+    requestAnimationFrame(() => {
+      sidebar.classList.add('visible');
+    });
+  });
+  
+  const sec=$('laps-section');
+  const sp=laps.map(l=>l.split), mn=Math.min(...sp), mx=Math.max(...sp), multi=laps.length>1;
+  $('laps-cnt').textContent=laps.length+(laps.length===1?' lap':' laps');
+  const list=$('lap-list');
+  
+  // Build HTML string first (better performance than appendChild)
+  let html = '';
+  [...laps].reverse().forEach(lap=>{
+    const iF=multi&&lap.split===mn, iS=multi&&lap.split===mx;
+    const badge=iF?'<span class="lap-badge badge-fast">fastest</span>':iS?'<span class="lap-badge badge-slow">slowest</span>':'';
+    html += `<li class="lap-row${iF?' fastest':iS?' slowest':''}">
+      <span class="lap-num">Lap ${lap.num}</span>
+      <span class="lap-split">${full(lap.split)}</span>
+      <div class="lap-meta"><span class="lap-total">${full(lap.total)}</span>${badge}</div>
+    </li>`;
+  });
+  list.innerHTML = html;
+}
+
+/* keyboard shortcuts */
+document.addEventListener('keydown',e=>{
+  if(['INPUT','TEXTAREA'].includes(e.target.tagName)) return;
+  if(e.code==='Space'){ e.preventDefault(); toggleWatch(); }
+  if(e.code==='KeyL' && running){ recordLap(); }
+  if(e.code==='KeyR' && !$('btn-reset').disabled){ resetWatch(); }
+});
+</script>
+</body>
+</html>
